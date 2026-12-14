@@ -68,6 +68,8 @@ const run = async (fn,...a)=>{ const r = await fetch(API,{method:'POST',credenti
 const toast = m=>{ const t=$('#toast'); t.textContent=m; t.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display='none',2600); };
 const ST = {prep:'Préparation',planned:'Planifié',running:'En cours',reception:'Réception',invoicing:'Facturation',closed:'Terminé'};
 const PER = {day:'Journée',am:'Matin',pm:'Après-midi'};
+const ACC = m=>Array.isArray(m.acceptedList)&&m.acceptedList.length ? m.acceptedList : (m.accepted==null?[]:[m.accepted]);
+const ACCTXT = (m,o)=>ACC(m).filter(i=>m.slots&&m.slots[i]).map(i=>esc(fdate(m.slots[i].date,o))+' ('+PER[m.slots[i].period]+')').join(', ');
 const fdate = (s,o)=>{ if(!s) return ''; const [y,m,d]=s.slice(0,10).split('-').map(Number); const x=new Date(y,m-1,d); return x.toLocaleDateString('fr-FR',o||{weekday:'short',day:'numeric',month:'short'}); };
 const ftime = s=> s&&s.length>10? s.slice(11,16):'';
 const fat = s=>{ const d=new Date(s); return d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); };
@@ -97,7 +99,7 @@ function draw(){
 const thumb = d => D.mthumbs&&D.mthumbs[d] ? '<img src="'+esc(D.mthumbs[d])+'" data-full="'+esc(d)+'" alt="">' : '';
 function bubble(m){ const me=m.from==='client'; let kd='';
   if(m.kind==='request') kd='<div class="kd">'+(m.done?'✅ Demande traitée':'🛠 Demande de travaux')+'</div>';
-  if(m.kind==='dates') kd='<div class="kd">📅 Dates proposées — '+(m.status==='accepted'?'✅ confirmé : '+esc(fdate(m.slots[m.accepted].date,{weekday:'long',day:'numeric',month:'long'}))+' ('+PER[m.slots[m.accepted].period]+')':m.status==='refused'?'❌ non retenues':'en attente de confirmation')+'</div>'+(m.status!=='accepted'?'<div class="small">'+m.slots.map(s=>esc(fdate(s.date))+' · '+PER[s.period]).join('<br>')+'</div>':'');
+  if(m.kind==='dates') kd='<div class="kd">📅 Dates proposées — '+(m.status==='accepted'?'✅ confirmé : '+ACCTXT(m,{weekday:'long',day:'numeric',month:'long'}):m.status==='refused'?'❌ non retenues':'en attente de confirmation')+'</div>'+(m.status!=='accepted'?'<div class="small">'+m.slots.map(s=>esc(fdate(s.date))+' · '+PER[s.period]).join('<br>')+'</div>':'');
   return '<div class="msg'+(me?' me':'')+'"><div class="who">'+esc(me?(m.author||'Vous'):m.author)+'</div>'+kd+m.photos.map(thumb).join('')+(m.text?'<div class="tx">'+esc(m.text)+'</div>':'')+'<div class="at">'+fat(m.at)+'</div></div>'; }
 function drawChat(){ let last='', h='';
   D.messages.forEach(m=>{ const d=m.at.slice(0,10); if(d!==last){ h+='<div class="day">'+esc(fdate(d,{weekday:'long',day:'numeric',month:'long'}))+'</div>'; last=d; } h+=bubble(m); });
@@ -118,7 +120,7 @@ function drawDates(){ const av=D.avail||[]; const first=av[0]; let h='<div class
   h+='<div class="slots">'+ks.map(k=>'<div class="row"><b style="width:110px">'+esc(fdate(k))+'</b><select data-per="'+k+'">'+Object.keys(PER).map(p=>'<option value="'+p+'"'+(SEL[k]===p?' selected':'')+'>'+PER[p]+'</option>').join('')+'</select><button class="ib" data-rm="'+k+'">✕</button></div>').join('')+'</div>'+
     (ks.length?'<input type="text" id="dnote" placeholder="Précision (facultatif) : accès, clés, horaires…"><button class="btn pri" style="width:100%;margin-top:10px" id="senddates">Envoyer '+ks.length+' date'+(ks.length>1?'s':'')+'</button>':'')+'</div>';
   const props=D.messages.filter(m=>m.kind==='dates').reverse();
-  if(props.length) h+='<div class="card"><h2>Vos propositions</h2>'+props.map(m=>'<div class="chk '+(m.status==='accepted'?'':'no')+'"><b>'+(m.status==='accepted'?'✓':m.status==='refused'?'✕':'…')+'</b><div>'+(m.status==='accepted'?'Confirmé : '+esc(fdate(m.slots[m.accepted].date,{weekday:'long',day:'numeric',month:'long'}))+' ('+PER[m.slots[m.accepted].period]+')':m.slots.map(s=>esc(fdate(s.date))+' · '+PER[s.period]).join(', ')+(m.status==='refused'?' <span class="muted">— non retenues, proposez d\'autres dates</span>':' <span class="muted">— en attente</span>'))+'</div></div>').join('')+'</div>';
+  if(props.length) h+='<div class="card"><h2>Vos propositions</h2>'+props.map(m=>'<div class="chk '+(m.status==='accepted'?'':'no')+'"><b>'+(m.status==='accepted'?'✓':m.status==='refused'?'✕':'…')+'</b><div>'+(m.status==='accepted'?'Confirmé : '+ACCTXT(m,{weekday:'long',day:'numeric',month:'long'}):m.slots.map(s=>esc(fdate(s.date))+' · '+PER[s.period]).join(', ')+(m.status==='refused'?' <span class="muted">— non retenues, proposez d\'autres dates</span>':' <span class="muted">— en attente</span>'))+'</div></div>').join('')+'</div>';
   if(D.events&&D.events.length) h+='<div class="card"><h2>Interventions prévues</h2>'+D.events.map(e=>'<div class="chk"><b>📅</b><div><b style="color:var(--ink)">'+esc(fdate(e.start,{weekday:'long',day:'numeric',month:'long'}))+'</b>'+(e.allDay?'':' · '+ftime(e.start)+(e.end&&e.end.length>10?' – '+ftime(e.end):''))+'<div class="small muted">'+esc(e.title)+'</div></div></div>').join('')+'</div>';
   $('#tab').innerHTML=h;
   document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{ const k=b.dataset.day; if(SEL[k]) delete SEL[k]; else SEL[k]='day'; drawDates(); composer(); });
